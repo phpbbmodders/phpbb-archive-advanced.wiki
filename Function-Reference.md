@@ -65,6 +65,7 @@ Every top-level function and class method in the three core modules, for anyone 
 ### Small formatting/parsing helpers
 
 - **`format_timestamp(ts)`** — formats a Unix timestamp as a human-readable UTC date string.
+- **`strip_trailing_attachments(rendered_html)`** — removes a post's trailing attachments block, for building an `og:description`/`twitter:description` summary — without this, an attachment-only post's meta description is just the literal "Attachment: filename.ext" text instead of the post's own content.
 - **`read_table_prefix(config_path)`** — extracts `$table_prefix` from phpBB's `config.php`.
 - **`_read_style_cfg(style_dir)`** — parses a phpBB `style.cfg` file into a dict.
 - **`resolve_default_style(db, dump)`** — resolves the dump's configured default style to a real theme directory path, following its parent-style chain.
@@ -73,6 +74,8 @@ Every top-level function and class method in the three core modules, for anyone 
 - **`humanize_profile_field_label(label)`** — title-cases an all-caps built-in profile field label (`WEBSITE` → `Website`), with confirmed real exceptions (`ICQ` stays `ICQ`).
 - **`compute_post_pages(topic_posts, page_size)`** — builds the global `{post_id: page_number}` map.
 - **`paginate_posts(posts, page_size)`** — splits an ordered post list into per-page chunks.
+- **`paginate_topics(topics, page_size)`** — splits a forum's own normal/sticky topics into per-page chunks (announcements are handled separately — see [How It Works](How-It-Works)).
+- **`paginate_page_numbers(current, total)`** — the page-number sequence a pagination control should display, truncating with an ellipsis once there are more than 5 pages — ports phpBB 3.3.x's own real truncation algorithm from `phpbb/pagination.php`.
 - **`build_forum_tree(forums)`** — nests a flat forum list into its real category/forum tree.
 - **`prune_empty_categories(nodes)`** — drops a category node that ends up with no children (e.g. every child was excluded).
 - **`process_forum_descs(forums, parser)`** — runs each forum's description through the BBCode/XML parser.
@@ -113,13 +116,13 @@ Every top-level function and class method in the three core modules, for anyone 
 ### Page rendering
 
 - **`render_index(env, out, forum_tree, total_posts, total_topics, total_members, site_name, announcement_html)`** — writes `index.html`.
-- **`render_forums(env, out, db, users, parser, forums, site_name, announcement_html, exclude_forum_ids)`** — writes every `forums/<id>.html`.
+- **`render_forums(env, out, db, users, parser, forums, site_name, announcement_html, exclude_forum_ids)`** — writes every `forums/<id>.html` (and `-pN.html` for paginated forums — see [How It Works](How-It-Works)). Returns `{forum_id: total pages}` for every paginated forum.
 - **`render_topics(env, out, db, users, ...)`** — writes every `topics/<id>.html` (and `-pN.html` for paginated topics). Returns `(total_posts, post_id_to_page, multi_page_topics)`.
 - **`render_users(env, out, db, ...)`** — writes every `users/<id>.html`.
-- **`render_sitemap(out, db, site_url, forums)`** — writes `sitemap.xml`/`robots.txt`.
-- **`_paginated_redirect_blocks_apache(p, base_url, multi_page_topics)` / `_apache_redirects(old_prefix, base_url, multi_page_topics)`** — build the apache `.htaccess` redirect rules.
-- **`_paginated_redirect_blocks_nginx(base_url, multi_page_topics)` / `_nginx_redirects(old_prefix, base_url, multi_page_topics)`** — build the nginx redirect config.
-- **`render_redirects(out, redirect_format, old_prefix, base_url, multi_page_topics)`** — dispatches to whichever redirect format was requested.
+- **`render_sitemap(out, db, site_url, forums)`** — writes `sitemap.xml`/`robots.txt`, including one entry per page of a paginated topic or forum.
+- **`_paginated_redirect_blocks_apache(p, base_url, multi_page_topics)` / `_paginated_redirect_blocks_forums_apache(p, base_url, multi_page_forums)` / `_apache_redirects(old_prefix, base_url, multi_page_topics, multi_page_forums)`** — build the apache `.htaccess` redirect rules, including per-page rules for paginated topics (exact post-id alternation) and forums (exact `start=` offset).
+- **`_paginated_redirect_blocks_nginx(base_url, multi_page_topics)` / `_paginated_redirect_blocks_forums_nginx(base_url, multi_page_forums)` / `_nginx_redirects(old_prefix, base_url, multi_page_topics, multi_page_forums)`** — build the nginx redirect config. nginx's `if` only accepts a bare variable as its left-hand operand, not an inline compound expression like `$arg_t:$arg_p` — the combined value is assigned to a variable with `set` first (`$topic_page_key`/`$forum_page_key`), then tested; see [How It Works](How-It-Works) for why this matters (a real, previously-shipped bug here silently never matched).
+- **`render_redirects(out, redirect_format, old_prefix, base_url, multi_page_topics, multi_page_forums)`** — dispatches to whichever redirect format was requested.
 - **`render_search(env, out, site_name)`** — writes `search.html`.
 - **`run_pagefind(out)`** — runs the Pagefind indexer as a subprocess after every other page is written.
 
